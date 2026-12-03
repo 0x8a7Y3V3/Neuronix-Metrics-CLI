@@ -9,3 +9,4 @@ export function checkAuthorEmail(email: string, label: string): Finding[];
 export function localRules(config: unknown): unknown[];
 export function shouldSkipFile(file: string): boolean;
 export function formatFinding(f: Finding): string;
+export function gitignoreMatcher(text: string): (path: string, isDir?: boolean) => boolean;

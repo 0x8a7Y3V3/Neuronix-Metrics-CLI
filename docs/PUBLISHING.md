@@ -19,7 +19,10 @@ npm only lets you set up trusted publishing for a package that already exists, s
    npm publish --access public   # asks for your 2FA code
    ```
 
-3. Check that it works: `npx -y neuronix@latest --version`.
+3. npm may hold a new package's first version for review: the registry then shows only a `0.0.0-stage` placeholder. Approve it on npmjs.com under **Staged Packages** → **Approve**, or with `npm stage list` and `npm stage approve <stage-id>` (both ask for your 2FA code).
+4. Check that it works: `npx -y neuronix@latest --version`.
+
+The leak check that runs before publishing works in a zip download too; it reads `.gitignore` when there is no `.git` folder.
 
 If npm refuses the name (for example as too close to an existing package), change `name` in `package.json` to a scoped name such as `@your-npm-user/neuronix`, publish, and update the `npx` lines in the README.
 
@@ -41,4 +44,4 @@ Each release:
 2. `git push --follow-tags`
 3. Create a GitHub release for the tag. The workflow checks that the tag matches `package.json`, runs the checks and publishes.
 
-Until Actions is available, publish each release by hand as in step 2 of the first release.
+Until Actions is available, publish each release by hand as in steps 2 to 4 of the first release.

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { checkAuthorEmail, scanText } from "../scripts/lib/leaks.mjs";
+import { execFileSync } from "node:child_process";
+import { cpSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { checkAuthorEmail, gitignoreMatcher, scanText } from "../scripts/lib/leaks.mjs";
 
 // Samples are assembled at run time so this file never contains the very
 // strings the leak check exists to catch.
@@ -31,5 +35,31 @@ describe("leak check", () => {
   it("requires a no-reply commit identity", () => {
     expect(checkAuthorEmail("1+someone@users.noreply.github.com", "a")).toEqual([]);
     expect(checkAuthorEmail(personalEmail, "a")).toHaveLength(1);
+  });
+});
+
+describe("leak check without git", () => {
+  it("reads .gitignore patterns", () => {
+    const ignored = gitignoreMatcher("node_modules/\ndist/\n*.log\n.env\n.env.*\n# comment\n/coverage/\n.leakcheck.local.json\n");
+    expect(ignored("node_modules/x/index.js")).toBe(true);
+    expect(ignored("dist", true)).toBe(true);
+    expect(ignored("a/b/debug.log")).toBe(true);
+    expect(ignored(".env.production")).toBe(true);
+    expect(ignored("coverage/lcov.info")).toBe(true);
+    expect(ignored(".leakcheck.local.json")).toBe(true);
+    expect(ignored("src/dist.ts")).toBe(false);
+    expect(ignored("src/cli.ts")).toBe(false);
+  });
+
+  it("scans a folder that is not a git checkout, skipping ignored files", () => {
+    const dir = mkdtempSync(join(tmpdir(), "nmx-zip-"));
+    cpSync("scripts", join(dir, "scripts"), { recursive: true });
+    cpSync(".gitignore", join(dir, ".gitignore"));
+    writeFileSync(join(dir, "ok.txt"), "nothing to see");
+    writeFileSync(join(dir, "debug.log"), personalEmail);
+    const run = () => execFileSync("node", ["scripts/check-leaks.mjs"], { cwd: dir, encoding: "utf8", env: { ...process.env, GIT_CEILING_DIRECTORIES: tmpdir() } });
+    expect(run()).toContain("Leak check passed.");
+    writeFileSync(join(dir, "notes.md"), personalEmail);
+    expect(run).toThrow();
   });
 });

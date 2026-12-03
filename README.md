@@ -32,7 +32,7 @@ npx neuronix quote AAPL         # run once without installing
 npm install -g neuronix         # or install it: gives `neuronix` and the short `nmx`
 ```
 
-Before the first npm release, install from GitHub instead: `npm install -g github:0x8a7Y3V3/Neuronix-Metrics-CLI`.
+The package is [`neuronix` on npm](https://www.npmjs.com/package/neuronix). To try unreleased changes, install from GitHub: `npm install -g github:0x8a7Y3V3/Neuronix-Metrics-CLI`.
 
 ## Sign in
 

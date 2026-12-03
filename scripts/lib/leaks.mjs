@@ -134,3 +134,39 @@ export function formatFinding(f) {
   const where = f.line > 0 ? `${f.file}:${f.line}` : f.file;
   return `${where}  [${f.rule}] ${f.description}`;
 }
+
+/**
+ * A small .gitignore reader, for checkouts without git (such as a zip
+ * download). It handles the forms this repository uses: names, globs with *
+ * and ?, directories ending in /, and patterns anchored with a leading /.
+ * Negations (!) are ignored, so it can only skip less, never more.
+ */
+export function gitignoreMatcher(text) {
+  const rules = [];
+  for (const raw of text.split(/\r?\n/)) {
+    let line = raw.trim();
+    if (!line || line.startsWith("#") || line.startsWith("!")) continue;
+    const dirOnly = line.endsWith("/");
+    if (dirOnly) line = line.slice(0, -1);
+    const anchored = line.startsWith("/") || line.includes("/");
+    line = line.replace(/^\//, "");
+    const body = line
+      .split("")
+      .map((ch) => (ch === "*" ? "[^/]*" : ch === "?" ? "[^/]" : ch.replace(/[.+^${}()|[\]\\]/g, "\\$&")))
+      .join("");
+    rules.push({ re: new RegExp(`^${body}$`), anchored, dirOnly });
+  }
+  /** True when a path (relative, with / separators) or one of its folders is ignored. */
+  return (path, isDir = false) => {
+    const parts = path.split("/");
+    for (let i = 0; i < parts.length; i++) {
+      const prefix = parts.slice(0, i + 1).join("/");
+      const dir = i < parts.length - 1 || isDir;
+      for (const r of rules) {
+        if (r.dirOnly && !dir) continue;
+        if (r.anchored ? r.re.test(prefix) : r.re.test(parts[i])) return true;
+      }
+    }
+    return false;
+  };
+}

@@ -11,8 +11,8 @@
 // .leakcheck.local.json ({"forbiddenStrings": [...]}), which is gitignored.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { checkAuthorEmail, formatFinding, localRules, scanText, shouldSkipFile } from "./lib/leaks.mjs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { checkAuthorEmail, formatFinding, gitignoreMatcher, localRules, scanText, shouldSkipFile } from "./lib/leaks.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(name);
@@ -20,7 +20,31 @@ const value = (name) => {
   const i = args.indexOf(name);
   return i >= 0 ? args[i + 1] : undefined;
 };
-const git = (...a) => execFileSync("git", a, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+const git = (...a) => execFileSync("git", a, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+
+function insideGitRepo() {
+  try {
+    return git("rev-parse", "--is-inside-work-tree").trim() === "true";
+  } catch {
+    return false;
+  }
+}
+
+/** Every file under the current folder that .gitignore does not exclude, for checkouts without git. */
+function walkFiles() {
+  const ignored = gitignoreMatcher(existsSync(".gitignore") ? readFileSync(".gitignore", "utf8") : "");
+  const out = [];
+  const visit = (dir) => {
+    for (const entry of readdirSync(dir || ".", { withFileTypes: true })) {
+      const rel = dir ? `${dir}/${entry.name}` : entry.name;
+      if (entry.name === ".git" || ignored(rel, entry.isDirectory())) continue;
+      if (entry.isDirectory()) visit(rel);
+      else if (entry.isFile()) out.push(rel);
+    }
+  };
+  visit("");
+  return out;
+}
 
 let config = null;
 if (existsSync(".leakcheck.local.json")) {
@@ -44,7 +68,10 @@ if (messageFile) {
   }
   findings.push(...checkAuthorEmail(git("config", "user.email").trim(), "git config user.email"));
 } else {
-  const names = git("ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0").filter(Boolean);
+  // A zip download has no .git folder; read the files directly then.
+  const names = insideGitRepo()
+    ? git("ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0").filter(Boolean)
+    : walkFiles();
   for (const name of names) {
     if (shouldSkipFile(name) || !existsSync(name)) continue;
     findings.push(...scanText(readFileSync(name, "utf8"), name, extra));
