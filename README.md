@@ -185,3 +185,7 @@ node dist/neuronix.js --help
 Tests run against a made-up API (`test/helpers/fake-api.ts`); they never call the real one.
 
 This is a public repository. A pre-commit hook runs `scripts/check-leaks.mjs`, which blocks keys, tokens, private addresses, internal host names and personal email addresses in files and commit messages. Put any project-specific strings it should also block in `.leakcheck.local.json` (`{"forbiddenStrings": [...]}`), which is gitignored. See [SECURITY.md](SECURITY.md) to report a problem.
+
+## License
+
+[MIT](LICENSE)

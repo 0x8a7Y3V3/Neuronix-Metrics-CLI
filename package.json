@@ -3,14 +3,15 @@
   "version": "0.1.0",
   "description": "Query Neuronix Metrics stock data from the terminal. Pretty for people, predictable for AI agents.",
   "type": "module",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "bin": {
     "neuronix": "dist/neuronix.js",
     "nmx": "dist/neuronix.js"
   },
   "files": [
     "dist/neuronix.js",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=22"
