@@ -1,0 +1,38 @@
+{
+  "name": "neuronix-metrics-cli",
+  "version": "0.1.0",
+  "description": "Query Neuronix Metrics stock data from the terminal. Pretty for people, predictable for AI agents.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "bin": {
+    "neuronix": "dist/neuronix.js",
+    "nmx": "dist/neuronix.js"
+  },
+  "files": [
+    "dist/neuronix.js",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/0x8a7Y3V3/Neuronix-Metrics-CLI.git"
+  },
+  "scripts": {
+    "prepare": "node scripts/setup-hooks.mjs && node scripts/build.mjs",
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check:leaks": "node scripts/check-leaks.mjs",
+    "verify": "npm run typecheck && npm test && npm run build && npm run check:leaks"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "commander": "15.1.0",
+    "esbuild": "0.28.2",
+    "picocolors": "1.1.1",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}
