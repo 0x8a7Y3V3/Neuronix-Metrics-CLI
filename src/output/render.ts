@@ -9,7 +9,8 @@ import type { CliError } from "../api/errors.js";
 import { areaChart, gauge, sparkline } from "./charts.js";
 import { renderCard, renderTable, type Cell, type Column } from "./table.js";
 import { gradient, truncate, visibleWidth, type Ui } from "./ui.js";
-import { cellFor, flatten, formatNumber, humanize, isObject, nestedLists, type Row } from "./values.js";
+import { forecastRows, forecastView, scoreRows, scoreView } from "./views.js";
+import { cellFor, Formatted, flatten, formatNumber, humanize, isObject, nestedLists, type Row } from "./values.js";
 
 export interface TickerResult {
   ticker: string;
@@ -57,7 +58,9 @@ function ratiosRecord(data: unknown, labels: boolean): Row {
   const list = Array.isArray(data.ratios) ? data.ratios : [];
   if (list.length === 0) return flatten(data);
   for (const r of list) {
-    if (isObject(r) && typeof r.key === "string") row.set(labels && typeof r.label === "string" ? r.label : r.key, r.value);
+    if (!isObject(r) || typeof r.key !== "string") continue;
+    const value = labels && typeof r.value === "number" && typeof r.format === "string" ? new Formatted(r.value, r.format) : r.value;
+    row.set(labels && typeof r.label === "string" ? r.label : r.key, value);
   }
   return row;
 }
@@ -106,19 +109,36 @@ function financialRows(data: unknown, period: ViewOptions["period"] = "all"): Ro
   return rows;
 }
 
+/** Keeps the latest `limit` period ends of each frequency (annual, quarterly). */
+function latestPeriods(rows: Row[], limit?: number): Row[] {
+  if (!limit) return rows;
+  const keep = new Set<string>();
+  for (const f of new Set(rows.map((r) => String(r.get("frequency"))))) {
+    const ends = [...new Set(rows.filter((r) => String(r.get("frequency")) === f).map((r) => String(r.get("period_end") ?? "")))].sort().reverse();
+    for (const e of ends.slice(0, limit)) keep.add(`${f}|${e}`);
+  }
+  return rows.filter((r) => keep.has(`${String(r.get("frequency"))}|${String(r.get("period_end") ?? "")}`));
+}
+
 /** Flat rows for CSV: one row per ticker for records, many for lists. */
 export function csvRows(ep: Endpoint, results: TickerResult[], opts: ViewOptions = {}): Row[] {
   const rows: Row[] = [];
   for (const r of results) {
     if (!r.ok) continue;
     const withTicker = (row: Row) => new Map<string, unknown>([["ticker", r.ticker], ...row]);
+    const limit = opts.limit;
     if (ep.id === "ratios") rows.push(withTicker(ratiosRecord(r.data, false)));
     else if (ep.id === "sentiment") rows.push(withTicker(sentimentRecord(r.data)));
-    else if (ep.id === "financials") rows.push(...financialRows(r.data, opts.period).map(withTicker));
-    else if (ep.id === "history") rows.push(...historyItems(r.data, opts.range).map((o) => withTicker(flatten(o))));
-    else if (ep.shape === "list") {
+    else if (ep.id === "score") rows.push(...scoreRows(r.data).map(withTicker));
+    else if (ep.id === "forecast") rows.push(...forecastRows(r.data, limit).map(withTicker));
+    else if (ep.id === "financials") rows.push(...latestPeriods(financialRows(r.data, opts.period), limit).map(withTicker));
+    else if (ep.id === "history") {
+      const items = historyItems(r.data, opts.range);
+      rows.push(...(limit ? items.slice(-limit) : items).map((o) => withTicker(flatten(o))));
+    } else if (ep.shape === "list") {
       const items = listItems(r.data, ep.id === "news" ? "items" : undefined);
-      rows.push(...(items.length ? items.map((o) => withTicker(flatten(o))) : [withTicker(flatten(r.data))]));
+      const kept = limit ? items.slice(0, limit) : items;
+      rows.push(...(items.length ? kept.map((o) => withTicker(flatten(o))) : [withTicker(flatten(r.data))]));
     } else rows.push(withTicker(flatten(r.data)));
   }
   return rows;
@@ -333,12 +353,8 @@ function financialsView(ui: Ui, r: TickerResult, opts: ViewOptions): string[] {
     const ends = [...new Set(stRows.map((x) => String(x.get("period_end") ?? "")))].sort().reverse().slice(0, periods);
     const metrics = [...new Set(stRows.map((x) => String(x.get("metric") ?? "")))];
     const label = (m: string) => String(stRows.find((x) => x.get("metric") === m)?.get("label") ?? m);
-    const headerFor = (end: string) => {
-      const any = stRows.find((x) => x.get("period_end") === end);
-      const fy = any?.get("fiscal_year");
-      const fp = any?.get("fiscal_period");
-      return fy ? `${period === "annual" ? "FY" : ""}${fy}${period === "quarterly" && fp ? ` ${fp}` : ""}` : end;
-    };
+    // Period end, not fiscal year: the API can report several periods under one fiscal year.
+    const headerFor = (end: string) => end || "—";
     out.push("");
     out.push(
       renderTable(ui, {
@@ -389,6 +405,8 @@ export function renderHuman(ui: Ui, ep: Endpoint, results: TickerResult[], opts:
     for (const r of results.filter((x) => x.ok)) {
       if (out.length) out.push("");
       if (ep.id === "history") out.push(...historyView(ui, r, opts));
+      else if (ep.id === "score") out.push(...scoreView(ui, r.ticker, r.data));
+      else if (ep.id === "forecast") out.push(...forecastView(ui, r.ticker, r.data, opts.limit));
       else if (ep.id === "news") out.push(...newsView(ui, r, opts));
       else if (ep.id === "financials") out.push(...financialsView(ui, r, opts));
       else out.push(...genericListView(ui, ep, r, opts));

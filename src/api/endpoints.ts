@@ -13,6 +13,8 @@ export interface RangeRule {
   defaultDays: [number, number];
   /** The API leaves out the end day, so the CLI sends one day more and trims. */
   endExclusive?: boolean;
+  /** What the dates mean, for help text. */
+  meaning: string;
 }
 
 export interface ParamRule {
@@ -56,7 +58,7 @@ export interface Endpoint {
   group: "Market data" | "Fundamentals" | "Forecasts and scores";
 }
 
-const LAST_YEAR: RangeRule = { required: false, defaultDays: [-365, 0] };
+const LAST_YEAR: RangeRule = { required: false, defaultDays: [-365, 0], meaning: "the days to return" };
 
 export const ENDPOINTS: readonly Endpoint[] = [
   { id: "quote", group: "Market data", summary: "Latest price quote", path: "/market/quote/", tickerInQuery: true, units: 1, shape: "record", aliases: ["q"] },
@@ -93,21 +95,21 @@ export const ENDPOINTS: readonly Endpoint[] = [
   {
     id: "forecast",
     group: "Forecasts and scores",
-    summary: "Price forecast for a date range",
+    summary: "Price forecast from recent price history",
     path: "/companies/{ticker}/forecast/",
     units: 6,
     shape: "list",
-    range: { required: true, defaultDays: [0, 30] },
+    range: { required: true, defaultDays: [-365, 0], meaning: "the price history the model learns from" },
     params: [{ name: "horizon", description: "Days ahead, 1 to 365", int: { min: 1, max: 365 } }],
   },
   {
     id: "score",
     group: "Forecasts and scores",
-    summary: "Neuronix score over a date range",
+    summary: "Neuronix score with its sections",
     path: "/companies/{ticker}/score/",
     units: 8,
     shape: "list",
-    range: { ...LAST_YEAR, required: true },
+    range: { ...LAST_YEAR, required: true, meaning: "the period the score covers" },
   },
 ];
 

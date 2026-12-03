@@ -48,7 +48,8 @@ describe("endpoints", () => {
     const range = resolveRange(ep.range!, today);
     expect(range).toEqual({ start: "2025-12-03", end: "2026-12-03" });
     expect(requestPath(ep, "AAPL", range)).toBe("/companies/AAPL/score/?start=2025-12-03&end=2026-12-03");
-    expect(resolveRange(findEndpoint("forecast")!.range!, today)).toEqual({ start: "2026-12-03", end: "2027-01-02" });
+    // A forecast's dates are the price history the model learns from: the last year by default.
+    expect(resolveRange(findEndpoint("forecast")!.range!, today)).toEqual({ start: "2025-12-03", end: "2026-12-03" });
   });
 });
 
@@ -79,6 +80,6 @@ describe("parseDay", () => {
   });
 
   it("refuses a start after the end", () => {
-    expect(() => resolveRange({ required: true, defaultDays: [0, 1] }, today, "2026-05-01", "2026-04-01")).toThrow(/after/);
+    expect(() => resolveRange({ required: true, defaultDays: [0, 1], meaning: "x" }, today, "2026-05-01", "2026-04-01")).toThrow(/after/);
   });
 });

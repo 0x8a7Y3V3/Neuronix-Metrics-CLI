@@ -120,7 +120,7 @@ describe("agent mode (stdout is not a terminal)", () => {
     const ff = await run(["fundamental-forecast", "AAPL", "--horizon", "3", "--dry-run"]);
     expect(ff.json().requests[0].url).toBe(`${BASE}/companies/AAPL/fundamental-forecast/?horizon=3`);
     const fc = await run(["forecast", "AAPL", "--horizon", "90", "--dry-run"]);
-    expect(fc.json().requests[0].url).toBe(`${BASE}/companies/AAPL/forecast/?start=2026-12-03&end=2027-01-02&horizon=90`);
+    expect(fc.json().requests[0].url).toBe(`${BASE}/companies/AAPL/forecast/?start=2025-12-03&end=2026-12-03&horizon=90`);
     const rs = await run(["research", "AAPL", "--category", "supplier"]);
     expect(rs.calls[0]!.url).toBe(`${BASE}/companies/AAPL/research/?category=supplier`);
     expect(rs.json().request.params).toEqual({ category: "supplier" });
@@ -137,7 +137,7 @@ describe("agent mode (stdout is not a terminal)", () => {
 
   it("writes CSV and JSON lines", async () => {
     const csv = await run(["ratios", "AAPL", "MSFT", "-o", "csv"]);
-    expect(csv.out.split("\n")[0]).toBe("ticker,currency,pe_ratio,price_to_book,gross_margin,return_on_equity,debt_to_equity");
+    expect(csv.out.split("\n")[0]).toBe("ticker,currency,pe_ratio,price_to_book,gross_margin,return_on_equity,dividend_yield,debt_to_equity");
     expect(csv.out.trim().split("\n")).toHaveLength(3);
     const jsonl = await run(["quote", "AAPL", "MSFT", "-o", "jsonl"]);
     const lines = jsonl.out.trim().split("\n").map((l) => JSON.parse(l));
@@ -164,6 +164,50 @@ describe("agent mode (stdout is not a terminal)", () => {
     expect(j.exit_codes.map((e: { code: number }) => e.code)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
     expect(j.endpoints).toHaveLength(13);
     expect(j.commands.map((c: { name: string }) => c.name)).toContain("holdings");
+  });
+});
+
+describe("views of nested answers", () => {
+  const human = (argv: string[]) => run(argv, { tty: true, env: { NO_COLOR: "1" } });
+
+  it("shows ratios by their format: multiples, fractions as percents, and percents", async () => {
+    const r = await human(["ratios", "AAPL"]);
+    expect(r.out).toContain("31.20x");
+    expect(r.out).toContain("48.79%");
+    expect(r.out).toContain("157.00%");
+    expect(r.out).toContain("0.31%");
+    const csv = await run(["ratios", "AAPL", "-o", "csv"]);
+    expect(csv.out).toContain("0.4879");
+  });
+
+  it("shows the score's sections, in tables and CSV", async () => {
+    const r = await human(["score", "AAPL"]);
+    expect(r.out).toContain("Quality");
+    expect(r.out).toContain("74");
+    expect(r.out).toContain("Not available: momentum");
+    const csv = (await run(["score", "AAPL", "-o", "csv"])).out.trim().split("\n");
+    expect(csv[0]).toBe("ticker,section,label,score,score_label,status,confidence,coverage,weight,effective_weight,contribution");
+    expect(csv.map((l) => l.split(",")[1])).toEqual(["section", "overall", "quality", "value", "momentum"]);
+  });
+
+  it("shows the forecast values from each model, and what is unavailable", async () => {
+    const r = await human(["forecast", "AAPL", "--horizon", "4"]);
+    expect(r.out).toContain("trend");
+    expect(r.out).toContain("band_lower");
+    expect(r.out).toContain("seasonal");
+    expect(r.out).toContain("24.50%");
+    const csv = (await run(["forecast", "AAPL", "--horizon", "4", "-o", "csv", "--limit", "2"])).out.trim().split("\n");
+    expect(csv[0]).toBe("ticker,series,date,value");
+    expect(csv.filter((l) => l.includes(",trend,"))).toHaveLength(2);
+  });
+
+  it("labels financial columns by period end, and CSV honours --limit", async () => {
+    const r = await human(["financials", "AAPL", "--limit", "2"]);
+    expect(r.out).toContain("2025-09-30");
+    expect(r.out).toContain("2024-09-30");
+    expect(r.out).not.toContain("2023-09-30");
+    const csv = (await run(["financials", "AAPL", "-o", "csv", "--limit", "1"])).out.trim().split("\n");
+    expect(csv.slice(1).every((l) => l.includes("2025-09-30"))).toBe(true);
   });
 });
 

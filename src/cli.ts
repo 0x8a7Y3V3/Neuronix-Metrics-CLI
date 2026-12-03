@@ -24,7 +24,7 @@ const EXAMPLES: Record<string, string[]> = {
   valuation: ["neuronix valuation AAPL MSFT"],
   research: ["neuronix research META", "neuronix research AAPL --category supplier"],
   "fundamental-forecast": ["neuronix fundamental-forecast AAPL", "neuronix fundamental-forecast AAPL --horizon 3"],
-  forecast: ["neuronix forecast AAPL", "neuronix forecast AAPL --start today --end +3m --horizon 90"],
+  forecast: ["neuronix forecast AAPL", "neuronix forecast AAPL --start -2y --horizon 90   # learn from 2 years, forecast 90 days"],
   "valuation-v2": ["neuronix valuation-v2 AAPL"],
   score: ["neuronix score AAPL --start -1y --end today"],
 };
@@ -91,8 +91,8 @@ export function buildProgram(ctx: Ctx, setExit: (code: number) => void): Command
     .optionsGroup("Connection:")
     .option("--api-key <key>", "API key; prefer NEURONIX_API_KEY or `neuronix auth login`")
     .option("--api-url <url>", "API base address (default: the public API v1; env NEURONIX_API_URL)")
-    .option("--timeout <seconds>", "Seconds to wait for each answer", "30")
-    .option("--retries <n>", "Retries on rate limits, server and network errors", "3")
+    .option("--timeout <seconds>", "Seconds to wait for each answer; timed-out requests are not retried", "180")
+    .option("--retries <n>", "Retries on rate limits, server and connection errors (never after a timeout)", "3")
     .option("--concurrency <n>", "Tickers fetched at the same time", "4")
     .optionsGroup("Units:")
     .option("--max-units <n>", "Refuse to run when the request could cost more than n units")
@@ -109,8 +109,8 @@ export function buildProgram(ctx: Ctx, setExit: (code: number) => void): Command
     if (ep.range) {
       const [a, b] = ep.range.defaultDays;
       const rel = (n: number) => (n === 0 ? "today" : `${n > 0 ? "+" : ""}${n}d`);
-      cmd.option("--start <date>", `First day: YYYY-MM-DD, today, or an offset like -30d, -6m, -1y (default: ${rel(a)})`);
-      cmd.option("--end <date>", `Last day, same formats (default: ${rel(b)})`);
+      cmd.option("--start <date>", `First day of ${ep.range.meaning}: YYYY-MM-DD, today, or an offset like -30d, -6m, -1y (default: ${rel(a)})`);
+      cmd.option("--end <date>", `Last day of ${ep.range.meaning}, same formats (default: ${rel(b)})`);
     }
     for (const p of ep.params ?? []) {
       const opt = new Option(`--${p.name} <${p.int ? "n" : "value"}>`, p.description);

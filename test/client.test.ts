@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { errorFromResponse, NeuronixClient, readUsage, redact, type FetchLike } from "../src/api/client.js";
+import { DEFAULT_TIMEOUT_MS, errorFromResponse, NeuronixClient, readUsage, redact, type FetchLike } from "../src/api/client.js";
 import { EXIT } from "../src/api/errors.js";
 
 const headers = (h: Record<string, string> = {}) => ({ get: (n: string) => h[n] ?? null });
@@ -69,6 +69,22 @@ describe("NeuronixClient", () => {
       await expect(client.get("/x/")).rejects.toMatchObject({ opts: { code } });
       expect(calls).toBe(1);
     }
+  });
+
+  it("never retries a timeout, because the API may still charge for it", async () => {
+    let calls = 0;
+    const fetch: FetchLike = (_url, init) =>
+      new Promise((_resolve, reject) => {
+        calls++;
+        init.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      });
+    const client = new NeuronixClient({ baseUrl: "https://api.example.com", apiKey: "k", fetch, sleep: async () => {}, timeoutMs: 20 });
+    await expect(client.get("/x/")).rejects.toMatchObject({ kind: "timeout", retryable: false });
+    expect(calls).toBe(1);
+  });
+
+  it("waits up to 180 seconds by default, longer than the API's own deadline", () => {
+    expect(DEFAULT_TIMEOUT_MS).toBe(180_000);
   });
 
   it("gives up after the retry limit", async () => {

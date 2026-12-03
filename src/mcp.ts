@@ -43,8 +43,8 @@ function inputFor(ep: Endpoint) {
   if (ep.range) {
     const [a, b] = ep.range.defaultDays;
     const rel = (n: number) => (n === 0 ? "today" : `${n > 0 ? "+" : ""}${n}d`);
-    shape.start = z.string().optional().describe(`First day: YYYY-MM-DD, "today", or an offset such as -30d, -6m, -1y. Default ${rel(a)}.`);
-    shape.end = z.string().optional().describe(`Last day, same formats. Default ${rel(b)}.`);
+    shape.start = z.string().optional().describe(`First day of ${ep.range.meaning}: YYYY-MM-DD, "today", or an offset such as -30d, -6m, -1y. Default ${rel(a)}.`);
+    shape.end = z.string().optional().describe(`Last day of ${ep.range.meaning}, same formats. Default ${rel(b)}.`);
   }
   for (const p of ep.params ?? []) {
     if (p.int) shape[p.name] = z.number().int().min(p.int.min).max(p.int.max).optional().describe(p.description);
@@ -83,7 +83,7 @@ export function createMcpServer(ctx: Ctx, flags: GlobalFlags, opts: McpOptions =
         title: `Neuronix: ${ep.summary}`,
         description:
           `${ep.summary} for one or more stocks. Costs ${ep.units} API unit${ep.units === 1 ? "" : "s"} per ticker.` +
-          (ep.range ? ` Takes a date range (start, end)${ep.range.required ? "; defaults are filled in when left out" : ""}.` : "") +
+          (ep.range ? ` start and end set ${ep.range.meaning}${ep.range.required ? "; defaults are filled in when left out" : ""}.` : "") +
           (ep.params?.length ? ` Optional: ${ep.params.map((p) => `${p.name} (${p.description})`).join("; ")}.` : ""),
         inputSchema: inputFor(ep),
         annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },

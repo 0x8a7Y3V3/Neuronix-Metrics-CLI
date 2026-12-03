@@ -19,7 +19,7 @@ export function endpointsJson() {
     ticker_in: e.tickerInQuery ? "query" : "path",
     units_per_ticker: e.units,
     shape: e.shape,
-    dates: e.range ? { required_by_api: e.range.required, default_days: e.range.defaultDays } : null,
+    dates: e.range ? { meaning: e.range.meaning, required_by_api: e.range.required, default_days: e.range.defaultDays } : null,
     params: (e.params ?? []).map((p) => ({ name: p.name, flag: `--${p.name}`, description: p.description, ...(p.int ? { int: p.int } : {}), ...(p.choices ? { choices: p.choices } : {}) })),
   }));
 }

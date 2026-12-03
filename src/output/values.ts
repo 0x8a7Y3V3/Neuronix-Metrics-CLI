@@ -4,6 +4,43 @@ import type { Ui } from "./ui.js";
 
 export type Row = Map<string, unknown>;
 
+/**
+ * A number with the API's format hint:
+ * - ratio: a multiple, shown as 1.02x
+ * - percent_ratio: a fraction, shown ×100 as 48.79% (can pass 100%)
+ * - percent: already a percent, shown as 0.31%
+ * - currency, number: shown as a number
+ * CSV and JSON keep the raw number.
+ */
+export class Formatted {
+  constructor(
+    readonly value: number,
+    readonly format: string,
+  ) {}
+
+  toString(): string {
+    return String(this.value);
+  }
+
+  toJSON(): number {
+    return this.value;
+  }
+
+  display(key = ""): string {
+    const v = this.value;
+    switch (this.format.toLowerCase()) {
+      case "ratio":
+        return `${fmt2.format(v)}x`;
+      case "percent_ratio":
+        return `${fmt2.format(v * 100)}%`;
+      case "percent":
+        return `${fmt2.format(v)}%`;
+      default:
+        return formatNumber(v, key);
+    }
+  }
+}
+
 export const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 export const isObjectArray = (v: unknown): v is Record<string, unknown>[] =>
   Array.isArray(v) && v.length > 0 && v.every(isObject);
@@ -14,9 +51,13 @@ export const isObjectArray = (v: unknown): v is Record<string, unknown>[] =>
  */
 export function flatten(value: unknown, prefix = "", out: Row = new Map()): Row {
   if (isObject(value)) {
+    // {value, format} pairs keep their format so tables can show 48.79% or 1.02x.
+    const formatted = typeof value.format === "string" && typeof value.value === "number";
     for (const [k, v] of Object.entries(value)) {
       if (isObjectArray(v)) continue;
-      flatten(v, prefix ? `${prefix}.${k}` : k, out);
+      const key = prefix ? `${prefix}.${k}` : k;
+      if (formatted && k === "value") out.set(key, new Formatted(v as number, value.format as string));
+      else flatten(v, key, out);
     }
     return out;
   }
@@ -67,6 +108,12 @@ export function formatNumber(n: number, key = ""): string {
 export function cellFor(ui: Ui, key: string, value: unknown): Cell {
   const { c } = ui;
   if (value === null || value === undefined || value === "") return { text: "—", style: c.dim };
+  if (value instanceof Formatted) {
+    const text = value.display(key);
+    const signed = SIGNED.test(key) && !NOT_SIGNED.test(key) && value.value !== 0;
+    if (!signed) return { text, align: "right" };
+    return value.value > 0 ? { text: `▲ ${text}`, style: c.green, align: "right" } : { text: `▼ ${text.replace(/^-/, "")}`, style: c.red, align: "right" };
+  }
   if (typeof value === "number") {
     const text = formatNumber(value, key);
     if (SIGNED.test(key) && !NOT_SIGNED.test(key) && value !== 0) {
@@ -93,7 +140,7 @@ export function cellFor(ui: Ui, key: string, value: unknown): Cell {
 
 export function csvField(value: unknown): string {
   if (value === null || value === undefined) return "";
-  const s = Array.isArray(value) || isObject(value) ? JSON.stringify(value) : String(value);
+  const s = value instanceof Formatted ? String(value.value) : Array.isArray(value) || isObject(value) ? JSON.stringify(value) : String(value);
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

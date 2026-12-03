@@ -58,11 +58,12 @@ function datasets(ticker: string, kind: string, q: URLSearchParams): unknown {
         ticker,
         currency: "USD",
         ratios: [
-          { key: "pe_ratio", label: "P/E", value: 31.2 },
-          { key: "price_to_book", label: "Price to book", value: 48.1 },
-          { key: "gross_margin", label: "Gross margin", value: 0.462 },
-          { key: "return_on_equity", label: "Return on equity", value: 1.57 },
-          { key: "debt_to_equity", label: "Debt to equity", value: 1.87 },
+          { key: "pe_ratio", label: "P/E", value: 31.2, format: "ratio" },
+          { key: "price_to_book", label: "Price to book", value: 48.1, format: "ratio" },
+          { key: "gross_margin", label: "Gross margin", value: 0.4879, format: "percent_ratio" },
+          { key: "return_on_equity", label: "Return on equity", value: 1.57, format: "percent_ratio" },
+          { key: "dividend_yield", label: "Dividend yield", value: 0.31, format: "percent" },
+          { key: "debt_to_equity", label: "Debt to equity", value: 1.87, format: "ratio" },
         ],
       };
     case "news":
@@ -97,15 +98,60 @@ function datasets(ticker: string, kind: string, q: URLSearchParams): unknown {
       return { ticker, rating: "hold", summary: "An invented research note for tests.", strengths: ["brand", "cash"], risks: ["valuation"] };
     case "fundamental-forecast":
       return { ticker, horizon: "FY2027", revenue_growth: 0.061, eps_growth: 0.083, margin_change: -0.004 };
-    case "forecast":
     case "score": {
+      const section = (key: string, label: string, score: number | null, weight: number) => ({
+        section: key,
+        label,
+        score,
+        score_label: score === null ? null : score >= 60 ? "strong" : "weak",
+        status: score === null ? "unavailable" : "ok",
+        confidence: 0.8,
+        coverage: 0.9,
+        weight,
+        effective_weight: weight,
+        contribution: score === null ? 0 : (score * weight) / 100,
+        reason_codes: [],
+        input_sources: ["made-up"],
+        components: [{ metric: "m1", label: "Metric one", raw_value: 1.2, format: "ratio", benchmark: 1, direction: "higher_is_better", normalized_score: 70, weight: 1, contribution: 0.7, score_impact: 2, status: "ok", reason_code: null, provenance: "made-up" }],
+      });
+      return {
+        ticker,
+        score: 68,
+        label: "Good",
+        status: "ok",
+        confidence: 0.82,
+        coverage: 0.9,
+        available_sections: ["quality", "value"],
+        unavailable_sections: ["momentum"],
+        input_sources: ["made-up"],
+        effective_weights: [{ section: "quality", configured_weight: 0.5, effective_weight: 0.6 }],
+        sections: [section("quality", "Quality", 74, 0.6), section("value", "Value", 59, 0.4), section("momentum", "Momentum", null, 0)],
+      };
+    }
+    case "forecast": {
       const r = rand(ticker.length * 7);
+      const end = q.get("end")!;
+      const days = Number(q.get("horizon") ?? 5);
       const points = [];
-      for (let d = Date.parse(q.get("start")!); d <= Date.parse(q.get("end")!); d += 7 * 86_400_000) {
-        const date = new Date(d).toISOString().slice(0, 10);
-        points.push(kind === "score" ? { date, score: Math.round(50 + r() * 40) } : { date, predicted_price: Math.round(k.price * (1 + (r() - 0.4) * 0.1) * 100) / 100, low: k.price * 0.9, high: k.price * 1.1 });
+      for (let i = 1; i <= days; i++) {
+        const date = new Date(Date.parse(end) + i * 86_400_000).toISOString().slice(0, 10);
+        points.push({ date, value: Math.round(k.price * (1 + (r() - 0.4) * 0.05) * 100) / 100 });
       }
-      return kind === "score" ? { ticker, scale: "0-100", scores: points } : { ticker, currency: "USD", model: "made-up", points };
+      return {
+        ticker,
+        requested_start: q.get("start"),
+        requested_end: end,
+        horizon_days: days,
+        source: "made-up",
+        input_sources: ["made-up"],
+        models: [
+          { key: "trend", available: true, error: null, provenance: "made-up", points },
+          { key: "seasonal", available: false, error: "Not enough history.", provenance: "made-up", points: [] },
+        ],
+        risk_metrics: [{ key: "annual_volatility", value: 24.5, format: "percent", provenance: "made-up" }],
+        monte_carlo_band: points.map((p) => ({ date: p.date, lower: p.value * 0.95, upper: p.value * 1.05 })),
+        volatility_forecast: points.map((p) => ({ date: p.date, value: 0.2 })),
+      };
     }
   }
   return undefined;

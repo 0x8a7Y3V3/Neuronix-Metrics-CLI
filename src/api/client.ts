@@ -43,6 +43,9 @@ export interface ClientOptions {
 
 const MAX_RETRY_WAIT_MS = 60_000;
 
+/** Longer than the API's own deadline, so slow endpoints answer instead of timing out. */
+export const DEFAULT_TIMEOUT_MS = 180_000;
+
 export class NeuronixClient {
   private readonly fetchImpl: FetchLike;
   private readonly sleep: (ms: number) => Promise<void>;
@@ -55,7 +58,7 @@ export class NeuronixClient {
     if (!options.apiKey.trim()) throw new CliError("auth", "An API key is required.", { code: "API_KEY_MISSING" });
     this.fetchImpl = options.fetch ?? (globalThis.fetch as unknown as FetchLike);
     this.sleep = options.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
-    this.timeoutMs = options.timeoutMs ?? 30_000;
+    this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.maxRetries = options.maxRetries ?? 3;
     this.baseBackoffMs = options.baseBackoffMs ?? 1_000;
     this.baseUrl = options.baseUrl.replace(/\/+$/, "");
@@ -108,7 +111,13 @@ export class NeuronixClient {
     } catch {
       if (outer?.aborted) throw new CliError("network", "Cancelled.", { code: "CANCELLED" });
       if (timedOut) {
-        throw new CliError("timeout", `No answer within ${Math.round(this.timeoutMs / 1000)}s.`, { code: "TIMEOUT", retryable: true });
+        // Not retried: the API may still finish the request and charge for it,
+        // so a retry would be charged a second time.
+        throw new CliError("timeout", `No answer within ${Math.round(this.timeoutMs / 1000)}s.`, {
+          code: "TIMEOUT",
+          retryable: false,
+          hint: "The API may still have charged units for this request. Try again later, or raise --timeout.",
+        });
       }
       throw new CliError("network", "Could not reach Neuronix Metrics.", {
         code: "NETWORK_ERROR",

@@ -1,5 +1,5 @@
 /** What every command gets: the output mode, the flags and the outside world. */
-import { NeuronixClient, type FetchLike } from "./api/client.js";
+import { DEFAULT_TIMEOUT_MS, NeuronixClient, type FetchLike } from "./api/client.js";
 import { CliError } from "./api/errors.js";
 import { missingKeyError, resolveConfig, type Resolved } from "./config.js";
 import type { Ui } from "./output/ui.js";
@@ -49,7 +49,7 @@ export function makeClient(
 ): NeuronixClient {
   const cfg = settings(ctx, flags);
   if (!cfg.apiKey) throw missingKeyError();
-  const timeout = intFlag(flags.timeout, "--timeout", 1, 600) ?? 30;
+  const timeout = intFlag(flags.timeout, "--timeout", 1, 900) ?? DEFAULT_TIMEOUT_MS / 1000;
   const retries = intFlag(flags.retries, "--retries", 0, 10) ?? 3;
   return new NeuronixClient({
     baseUrl: cfg.apiUrl,
