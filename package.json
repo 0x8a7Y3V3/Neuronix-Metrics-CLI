@@ -1,9 +1,20 @@
 {
-  "name": "neuronix-metrics-cli",
-  "version": "0.1.0",
-  "description": "Query Neuronix Metrics stock data from the terminal. Pretty for people, predictable for AI agents.",
-  "type": "module",
+  "name": "neuronix",
+  "version": "0.2.0",
+  "description": "Neuronix Metrics stock data in your terminal and for AI agents: a CLI with tables and charts, JSON output, and an MCP server.",
+  "keywords": [
+    "neuronix",
+    "stocks",
+    "finance",
+    "market-data",
+    "cli",
+    "mcp",
+    "model-context-protocol",
+    "ai-agents"
+  ],
+  "author": "0x8a7Y3V3",
   "license": "MIT",
+  "type": "module",
   "bin": {
     "neuronix": "dist/neuronix.js",
     "nmx": "dist/neuronix.js"
@@ -16,9 +27,16 @@
   "engines": {
     "node": ">=22"
   },
+  "homepage": "https://github.com/0x8a7Y3V3/Neuronix-Metrics-CLI#readme",
+  "bugs": {
+    "url": "https://github.com/0x8a7Y3V3/Neuronix-Metrics-CLI/issues"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/0x8a7Y3V3/Neuronix-Metrics-CLI.git"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "prepare": "node scripts/setup-hooks.mjs && node scripts/build.mjs",
@@ -26,14 +44,17 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check:leaks": "node scripts/check-leaks.mjs",
-    "verify": "npm run typecheck && npm test && npm run build && npm run check:leaks"
+    "verify": "npm run typecheck && npm test && npm run build && npm run check:leaks",
+    "prepublishOnly": "npm run verify"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@types/node": "22.20.7",
     "commander": "15.1.0",
     "esbuild": "0.28.2",
     "picocolors": "1.1.1",
     "typescript": "5.9.3",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "zod": "4.6.7"
   }
 }

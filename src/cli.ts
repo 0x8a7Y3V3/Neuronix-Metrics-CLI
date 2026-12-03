@@ -6,6 +6,7 @@ import * as auth from "./commands/auth.js";
 import { printErrorHuman, runEndpoint, type DataOptions } from "./commands/data.js";
 import * as holdings from "./commands/holdings.js";
 import { api, endpoints, schema } from "./commands/meta.js";
+import { startMcp, type McpOptions } from "./mcp.js";
 import type { FetchLike } from "./api/client.js";
 import { writeJson, type Ctx, type GlobalFlags } from "./context.js";
 import { showBanner } from "./output/banner.js";
@@ -166,6 +167,16 @@ export function buildProgram(ctx: Ctx, setExit: (code: number) => void): Command
     .argument("<path>", "Path under the API base, such as /companies/AAPL/")
     .description("GET any API v1 path and print the answer (for endpoints not wrapped yet)")
     .action(run((path: string, _opts: unknown, command: Command) => api(ctx, path, globals(command))));
+  program
+    .command("mcp")
+    .description("Run an MCP server over stdio so AI agents can use Neuronix as tools")
+    .option("--max-units-per-call <n>", "Most units one tool call may cost", "100")
+    .option("--budget <n>", "Most units the whole session may spend (default: no limit)")
+    .addHelpText(
+      "after",
+      `\nAdd it to Claude Code:\n  $ claude mcp add neuronix --env NEURONIX_API_KEY=nmx_... -- npx -y neuronix mcp\n`,
+    )
+    .action(run((opts: McpOptions, command: Command) => startMcp(ctx, globals(command), opts)));
   program
     .command("schema")
     .description("Print a JSON description of every command, option, output and exit code")

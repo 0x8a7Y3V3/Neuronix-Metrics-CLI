@@ -6,6 +6,7 @@ It is built for two kinds of users at once:
 
 - **People** get colour, spinners, rounded tables and price charts.
 - **AI agents and scripts** get plain JSON with no animation whenever output is piped, stable exit codes, a machine-readable `neuronix schema`, and unit-cost guards (`--dry-run`, `--max-units`).
+- **MCP clients** such as Claude get every endpoint as a read-only tool through `neuronix mcp`.
 
 ![The neuronix logo](docs/screenshots/logo.png)
 
@@ -27,11 +28,11 @@ All data in these screenshots is made up.
 Requires Node.js 22 or newer.
 
 ```sh
-npm install -g github:0x8a7Y3V3/Neuronix-Metrics-CLI
-neuronix --version
+npx neuronix quote AAPL         # run once without installing
+npm install -g neuronix         # or install it: gives `neuronix` and the short `nmx`
 ```
 
-This installs two names for the same command: `neuronix` and the short `nmx`.
+Before the first npm release, install from GitHub instead: `npm install -g github:0x8a7Y3V3/Neuronix-Metrics-CLI`.
 
 ## Sign in
 
@@ -90,6 +91,7 @@ Other commands:
 | `endpoints` (`units`) | Every endpoint, its API path and its unit price |
 | `api <path>` | GET any API v1 path, for endpoints this CLI does not wrap yet. Only paths are accepted, never full URLs, so the key only goes to the configured API |
 | `schema` | JSON description of every command, option, output field and exit code |
+| `mcp` | Run the MCP server for AI agents; see below |
 | `holdings check \| upload \| template` | Portfolio files; see below |
 
 Run `neuronix <command> --help` for every option.
@@ -151,6 +153,41 @@ Rate limits (`429 API_RATE_LIMITED`) are retried automatically, honouring `Retry
 | 11 | NOT_AVAILABLE | The feature is not in the API yet (holdings upload) |
 | 12 | OVER_BUDGET | The request could cost more than `--max-units` |
 
+## MCP server for AI agents
+
+`neuronix mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io) server over stdio. It gives agents one read-only tool per endpoint (`neuronix_quote`, `neuronix_history`, … `neuronix_score`), plus three free tools that send nothing: `neuronix_endpoints` (unit prices), `neuronix_auth_status` and `neuronix_holdings_check`.
+
+Claude Code:
+
+```sh
+claude mcp add neuronix --env NEURONIX_API_KEY=nmx_xxxxxxxxxxxx_xxxxxxxxxxxxxxxx -- npx -y neuronix mcp
+```
+
+Claude Desktop and other clients (`claude_desktop_config.json` or the client's MCP settings):
+
+```json
+{
+  "mcpServers": {
+    "neuronix": {
+      "command": "npx",
+      "args": ["-y", "neuronix", "mcp", "--budget", "500"],
+      "env": { "NEURONIX_API_KEY": "<your API key>" }
+    }
+  }
+}
+```
+
+If you ran `neuronix auth login` on the same machine, the `env` entry can be left out.
+
+Every data tool takes `tickers` (a list), the same dates and options as the command, and two guards: `dry_run` (show the requests and their cost, send nothing) and `max_units` (refuse if the call could cost more). The server adds its own limits:
+
+| Option | What |
+| --- | --- |
+| `--max-units-per-call <n>` | Most units one tool call may cost (default 100) |
+| `--budget <n>` | Most units the whole session may spend (default: no limit) |
+
+Tool results are the same JSON envelope the CLI prints, so `results[].data` is the API's own data and `usage.quota_remaining` shows units left. Errors come back as tool errors with the same `error.code` values.
+
 ## Holdings (coming soon)
 
 Uploading a portfolio for analysis is planned for Neuronix Metrics but is not in the API yet. The commands are here so files can be prepared now:
@@ -175,6 +212,9 @@ Files are CSV (comma, semicolon or tab) or JSON, with a `ticker` (or `symbol`) c
 | `NEURONIX_NO_ANIMATION` | Turn spinners off (also off when `CI` is set) |
 
 ## Development
+
+Releasing a new version to npm is described in [docs/PUBLISHING.md](docs/PUBLISHING.md).
+
 
 ```sh
 npm install        # also builds dist/neuronix.js and installs the git hooks

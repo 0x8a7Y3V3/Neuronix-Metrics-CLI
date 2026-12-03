@@ -1,0 +1,33 @@
+# Publishes to npm when a GitHub release is published. Uses npm trusted
+# publishing (OpenID Connect), so no npm token is stored in the repository and
+# every version gets a signed provenance statement linking it to this workflow.
+# One-time setup on npmjs.com: package "neuronix" → Settings → Trusted
+# publishing → GitHub Actions, repository 0x8a7Y3V3/Neuronix-Metrics-CLI,
+# workflow publish.yml.
+name: Publish to npm
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm 11.5 or newer.
+      - run: npm install -g npm@latest
+      - run: npm ci
+      - name: Check the tag matches package.json
+        if: github.event_name == 'release'
+        run: test "v$(node -p "require('./package.json').version")" = "${{ github.event.release.tag_name }}"
+      - run: npm publish --provenance --access public

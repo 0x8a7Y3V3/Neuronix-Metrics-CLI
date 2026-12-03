@@ -3,7 +3,7 @@
  * chosen format. Tickers run a few at a time; an error that no retry can fix
  * (bad key, no plan, no units left) stops the rest.
  */
-import type { Usage } from "../api/client.js";
+import type { NeuronixClient, Usage } from "../api/client.js";
 import { checkParams, parseTickers, requestPath, resolveRange, type DateRange, type Endpoint } from "../api/endpoints.js";
 import { CliError, EXIT, exitCodeFor, toCliError, type ErrorJson, type ExitCode } from "../api/errors.js";
 import { intFlag, makeClient, settings, writeJson, type Ctx, type GlobalFlags } from "../context.js";
@@ -75,14 +75,19 @@ function periodOption(value: string | undefined): ViewOptions["period"] {
   throw new CliError("usage", "--period must be annual, quarterly or all.", { code: "FLAG_INVALID" });
 }
 
-export async function runEndpoint(
-  ctx: Ctx,
-  ep: Endpoint,
-  tickerArgs: string[],
-  opts: DataOptions,
-  flags: GlobalFlags,
-): Promise<ExitCode> {
-  const { ui } = ctx;
+/** A checked request: tickers, dates, parameters and its most possible cost. */
+export interface Plan {
+  ep: Endpoint;
+  tickers: string[];
+  range?: DateRange;
+  params: Record<string, string>;
+  view: ViewOptions;
+  estimated: number;
+  request: Envelope["request"];
+}
+
+/** Checks the command line and the unit budget; sends nothing. */
+export function planEndpoint(ctx: Ctx, ep: Endpoint, tickerArgs: string[], opts: DataOptions, flags: GlobalFlags): Plan {
   const tickers = parseTickers(tickerArgs);
   const range: DateRange | undefined = ep.range ? resolveRange(ep.range, ctx.now(), opts.start, opts.end) : undefined;
   if (!ep.range && (opts.start || opts.end)) {
@@ -99,7 +104,7 @@ export async function runEndpoint(
   const estimated = tickers.length * ep.units;
   const maxUnits = intFlag(flags.maxUnits, "--max-units", 0, 1_000_000_000);
   if (maxUnits !== undefined && estimated > maxUnits) {
-    throw new CliError("over-budget", `This would cost up to ${estimated} units; --max-units is ${maxUnits}. Nothing was sent.`, {
+    throw new CliError("over-budget", `This would cost up to ${estimated} units; the limit is ${maxUnits}. Nothing was sent.`, {
       code: "OVER_BUDGET",
     });
   }
@@ -108,23 +113,41 @@ export async function runEndpoint(
     ...(range ? { start: range.start, end: range.end } : {}),
     ...(Object.keys(params).length ? { params } : {}),
   };
+  const plan: Plan = { ep, tickers, params, view, estimated, request };
+  if (range) plan.range = range;
+  return plan;
+}
 
-  if (flags.dryRun) return dryRun(ctx, ep, tickers, range, params, estimated, request, flags);
+/** The requests a plan would send, for dry runs. */
+export function plannedRequests(ctx: Ctx, plan: Plan, flags: GlobalFlags) {
+  const base = settings(ctx, flags).apiUrl;
+  return plan.tickers.map((t) => ({
+    ticker: t,
+    method: "GET",
+    url: `${base}${requestPath(plan.ep, t, plan.range, plan.params)}`,
+    units: plan.ep.units,
+  }));
+}
 
-  let spinner: Spinner | undefined;
-  const client = makeClient(ctx, flags, ({ waitMs, error }) => {
-    const why = error.kind === "rate-limit" ? "Rate limited" : error.kind === "server" ? "Server hiccup" : "Connection problem";
-    spinner?.note(ui.c.yellow(`  ${why}; retrying in ${Math.ceil(waitMs / 1000)}s…`));
-  });
+export interface Outcome {
+  results: TickerResult[];
+  fatal?: CliError;
+  code: ExitCode;
+  envelope: Envelope;
+}
 
-  spinner = new Spinner(ui);
-  const started = Date.now();
-  const label = (done: number) =>
-    tickers.length === 1
-      ? `Fetching ${ui.c.bold(ep.id)} for ${ui.c.bold(tickers[0]!)} ${ui.c.dim(`· ${ep.units} unit${ep.units === 1 ? "" : "s"}`)}`
-      : `Fetching ${ui.c.bold(ep.id)} ${progressBar(ui, done, tickers.length)} ${ui.c.dim(`${done}/${tickers.length} · up to ${estimated} units`)}`;
-  spinner.start(label(0));
-
+/**
+ * Sends a plan's requests, a few tickers at a time. An error no retry can
+ * fix (bad key, no plan, no units left) stops the tickers not yet sent.
+ */
+export async function fetchPlan(
+  ctx: Ctx,
+  plan: Plan,
+  flags: GlobalFlags,
+  hooks: { onProgress?: (done: number) => void; onRetry?: ConstructorParameters<typeof NeuronixClient>[0]["onRetry"] } = {},
+): Promise<Outcome> {
+  const { ep, tickers, range, params } = plan;
+  const client = makeClient(ctx, flags, hooks.onRetry);
   const results: TickerResult[] = new Array(tickers.length);
   const abort = new AbortController();
   let fatal: CliError | undefined;
@@ -149,32 +172,69 @@ export async function runEndpoint(
         }
       }
       done++;
-      spinner.update(label(done));
+      hooks.onProgress?.(done);
     }
   };
   await Promise.all(Array.from({ length: Math.min(concurrency, tickers.length) }, worker));
   for (let i = 0; i < tickers.length; i++) {
     if (!results[i]) results[i] = { ticker: tickers[i]!, ok: false, error: fatal ?? new CliError("internal", "Not run.") };
   }
+  const code = exitCodeFor(results, fatal);
+  const envelope: Envelope = {
+    ok: code === EXIT.OK,
+    schema_version: 1,
+    command: ep.id,
+    request: plan.request,
+    units_estimated: plan.estimated,
+    results: results.map(resultJson),
+    usage: sumUsage(results, ep),
+    ...(fatal ? { error: fatal.toJSON() } : {}),
+  };
+  return { results, code, envelope, ...(fatal ? { fatal } : {}) };
+}
 
-  const usage = sumUsage(results, ep);
+export async function runEndpoint(
+  ctx: Ctx,
+  ep: Endpoint,
+  tickerArgs: string[],
+  opts: DataOptions,
+  flags: GlobalFlags,
+): Promise<ExitCode> {
+  const { ui } = ctx;
+  const plan = planEndpoint(ctx, ep, tickerArgs, opts, flags);
+  const { tickers, estimated } = plan;
+  if (flags.dryRun) return dryRun(ctx, plan, flags);
+
+  const spinner = new Spinner(ui);
+  const label = (done: number) =>
+    tickers.length === 1
+      ? `Fetching ${ui.c.bold(ep.id)} for ${ui.c.bold(tickers[0]!)} ${ui.c.dim(`· ${ep.units} unit${ep.units === 1 ? "" : "s"}`)}`
+      : `Fetching ${ui.c.bold(ep.id)} ${progressBar(ui, done, tickers.length)} ${ui.c.dim(`${done}/${tickers.length} · up to ${estimated} units`)}`;
+  const started = Date.now();
+  // The key is checked before the spinner starts, so a missing key prints cleanly.
+  makeClient(ctx, flags);
+  spinner.start(label(0));
+  let outcome: Outcome;
+  try {
+    outcome = await fetchPlan(ctx, plan, flags, {
+      onProgress: (done) => spinner.update(label(done)),
+      onRetry: ({ waitMs, error }) => {
+        const why = error.kind === "rate-limit" ? "Rate limited" : error.kind === "server" ? "Server hiccup" : "Connection problem";
+        spinner.note(ui.c.yellow(`  ${why}; retrying in ${Math.ceil(waitMs / 1000)}s…`));
+      },
+    });
+  } catch (err) {
+    spinner.stop();
+    throw err;
+  }
+  const { results, fatal, code, envelope } = outcome;
   const okCount = results.filter((r) => r.ok).length;
   const elapsed = `${((Date.now() - started) / 1000).toFixed(1)}s`;
   if (okCount === results.length) spinner.succeed(`${ep.summary} ${ui.c.dim(`· ${tickers.join(" ")} · ${elapsed}`)}`);
   else if (okCount > 0) spinner.stop(`${ui.c.yellow("▲")} ${ep.summary} ${ui.c.dim(`· ${okCount} of ${results.length} answered · ${elapsed}`)}`);
   else spinner.stop();
 
-  const code = exitCodeFor(results, fatal);
-  emit(ctx, ep, results, view, {
-    ok: code === EXIT.OK,
-    schema_version: 1,
-    command: ep.id,
-    request,
-    units_estimated: estimated,
-    results: results.map(resultJson),
-    usage,
-    ...(fatal ? { error: fatal.toJSON() } : {}),
-  }, fatal);
+  emit(ctx, ep, results, plan.view, envelope, fatal);
   return code;
 }
 
@@ -216,25 +276,15 @@ function emit(ctx: Ctx, ep: Endpoint, results: TickerResult[], view: ViewOptions
   }
 }
 
-function dryRun(
-  ctx: Ctx,
-  ep: Endpoint,
-  tickers: string[],
-  range: DateRange | undefined,
-  params: Record<string, string>,
-  estimated: number,
-  request: Envelope["request"],
-  flags: GlobalFlags,
-): ExitCode {
+function dryRun(ctx: Ctx, plan: Plan, flags: GlobalFlags): ExitCode {
   const { ui } = ctx;
-  const base = settings(ctx, flags).apiUrl;
-  const requests = tickers.map((t) => ({ ticker: t, method: "GET", url: `${base}${requestPath(ep, t, range, params)}`, units: ep.units }));
+  const requests = plannedRequests(ctx, plan, flags);
   if (ui.format === "table") {
     ui.out(`${ui.c.cyan("◇")} Dry run: nothing is sent and no units are used.`);
     for (const r of requests) ui.out(`  ${ui.c.dim("GET")} ${r.url} ${ui.c.dim(`· ${r.units} unit${r.units === 1 ? "" : "s"}`)}`);
-    ui.out(ui.c.dim(`  Up to ${estimated} units in total.`));
+    ui.out(ui.c.dim(`  Up to ${plan.estimated} units in total.`));
   } else {
-    writeJson(ctx, { ok: true, schema_version: 1, command: ep.id, dry_run: true, request, units_estimated: estimated, requests });
+    writeJson(ctx, { ok: true, schema_version: 1, command: plan.ep.id, dry_run: true, request: plan.request, units_estimated: plan.estimated, requests });
   }
   return EXIT.OK;
 }
