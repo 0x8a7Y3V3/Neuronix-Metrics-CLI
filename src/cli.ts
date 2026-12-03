@@ -21,9 +21,9 @@ const EXAMPLES: Record<string, string[]> = {
   sentiment: ["neuronix sentiment AMD"],
   financials: ["neuronix financials AAPL", "neuronix financials AAPL --period quarterly --limit 6"],
   valuation: ["neuronix valuation AAPL MSFT"],
-  research: ["neuronix research META"],
-  "fundamental-forecast": ["neuronix fundamental-forecast AAPL"],
-  forecast: ["neuronix forecast AAPL", "neuronix forecast AAPL --start today --end +3m"],
+  research: ["neuronix research META", "neuronix research AAPL --category supplier"],
+  "fundamental-forecast": ["neuronix fundamental-forecast AAPL", "neuronix fundamental-forecast AAPL --horizon 3"],
+  forecast: ["neuronix forecast AAPL", "neuronix forecast AAPL --start today --end +3m --horizon 90"],
   "valuation-v2": ["neuronix valuation-v2 AAPL"],
   score: ["neuronix score AAPL --start -1y --end today"],
 };
@@ -110,6 +110,11 @@ export function buildProgram(ctx: Ctx, setExit: (code: number) => void): Command
       const rel = (n: number) => (n === 0 ? "today" : `${n > 0 ? "+" : ""}${n}d`);
       cmd.option("--start <date>", `First day: YYYY-MM-DD, today, or an offset like -30d, -6m, -1y (default: ${rel(a)})`);
       cmd.option("--end <date>", `Last day, same formats (default: ${rel(b)})`);
+    }
+    for (const p of ep.params ?? []) {
+      const opt = new Option(`--${p.name} <${p.int ? "n" : "value"}>`, p.description);
+      if (p.choices) opt.choices([...p.choices]);
+      cmd.addOption(opt);
     }
     if (ep.id === "financials") cmd.option("--period <period>", "annual, quarterly or all (tables default to annual)");
     cmd.option("-n, --limit <n>", "Rows to show in tables and CSV views");

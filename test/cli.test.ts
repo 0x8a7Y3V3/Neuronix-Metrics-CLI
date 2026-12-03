@@ -116,6 +116,19 @@ describe("agent mode (stdout is not a terminal)", () => {
     expect(r.json().requests[0].url).toBe(`${BASE}/companies/AAPL/score/?start=2026-01-01&end=2026-06-30`);
   });
 
+  it("passes the optional horizon and category parameters, and checks them", async () => {
+    const ff = await run(["fundamental-forecast", "AAPL", "--horizon", "3", "--dry-run"]);
+    expect(ff.json().requests[0].url).toBe(`${BASE}/companies/AAPL/fundamental-forecast/?horizon=3`);
+    const fc = await run(["forecast", "AAPL", "--horizon", "90", "--dry-run"]);
+    expect(fc.json().requests[0].url).toBe(`${BASE}/companies/AAPL/forecast/?start=2026-12-03&end=2027-01-02&horizon=90`);
+    const rs = await run(["research", "AAPL", "--category", "supplier"]);
+    expect(rs.calls[0]!.url).toBe(`${BASE}/companies/AAPL/research/?category=supplier`);
+    expect(rs.json().request.params).toEqual({ category: "supplier" });
+    expect((await run(["fundamental-forecast", "AAPL", "--horizon", "11"])).code).toBe(EXIT.USAGE);
+    expect((await run(["research", "AAPL", "--category", "weather"])).code).toBe(EXIT.USAGE);
+    expect((await run(["quote", "AAPL", "--horizon", "2"])).code).toBe(EXIT.USAGE);
+  });
+
   it("refuses to run over --max-units", async () => {
     const r = await run(["score", "AAPL", "MSFT", "--max-units", "10"]);
     expect(r.code).toBe(EXIT.OVER_BUDGET);

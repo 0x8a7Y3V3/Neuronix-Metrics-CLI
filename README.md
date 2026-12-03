@@ -67,9 +67,9 @@ Units are charged per ticker, per request. Every data command takes one or more 
 | `financials` (`fin`) | 3 | Reported statements. `--period annual\|quarterly\|all` |
 | `valuation` (`val`) | 3 | Valuation |
 | `valuation-v2` (`val2`) | 6 | Valuation, model v2 |
-| `research` | 4 | Research summary |
-| `fundamental-forecast` (`ff`) | 5 | Fundamentals forecast |
-| `forecast` | 6 | Price forecast; default range today to +30 days |
+| `research` | 4 | Research summary. `--category product\|customer\|customer_group\|supplier\|competitor\|distributor_partner\|geography\|dependency` |
+| `fundamental-forecast` (`ff`) | 5 | Fundamentals forecast. `--horizon` 1 to 10 years (API default 5) |
+| `forecast` | 6 | Price forecast; default range today to +30 days. `--horizon` 1 to 365 days |
 | `score` | 8 | Neuronix score; default range the last year |
 
 Dates are `YYYY-MM-DD`, `today`, or an offset from today such as `-30d`, `+2w`, `-6m`, `-1y`.
@@ -168,7 +168,7 @@ Files are CSV (comma, semicolon or tab) or JSON, with a `ticker` (or `symbol`) c
 | Variable | What |
 | --- | --- |
 | `NEURONIX_API_KEY` | API key |
-| `NEURONIX_API_URL` | API base address (must be https) |
+| `NEURONIX_API_URL` | API base address (must be https). Default: `https://neuronixmetrics.online/api/v1`; API docs at https://neuronixmetrics.online/api/v1/docs/ |
 | `NEURONIX_CONFIG` | Path of the config file |
 | `NEURONIX_OUTPUT` | Default output format: `table`, `json`, `jsonl` or `csv` |
 | `NO_COLOR` | Turn colour off |

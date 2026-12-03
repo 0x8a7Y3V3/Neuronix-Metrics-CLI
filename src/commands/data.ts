@@ -4,7 +4,7 @@
  * (bad key, no plan, no units left) stops the rest.
  */
 import type { Usage } from "../api/client.js";
-import { parseTickers, requestPath, resolveRange, type DateRange, type Endpoint } from "../api/endpoints.js";
+import { checkParams, parseTickers, requestPath, resolveRange, type DateRange, type Endpoint } from "../api/endpoints.js";
 import { CliError, EXIT, exitCodeFor, toCliError, type ErrorJson, type ExitCode } from "../api/errors.js";
 import { intFlag, makeClient, settings, writeJson, type Ctx, type GlobalFlags } from "../context.js";
 import { csvRows, renderHuman, usageLine, type TickerResult, type ViewOptions } from "../output/render.js";
@@ -12,6 +12,7 @@ import { progressBar, Spinner } from "../output/spinner.js";
 import { toCsv } from "../output/values.js";
 
 export interface DataOptions {
+  [param: string]: unknown;
   start?: string;
   end?: string;
   limit?: string;
@@ -37,7 +38,7 @@ export interface Envelope {
   ok: boolean;
   schema_version: 1;
   command: string;
-  request: { tickers: string[]; start?: string; end?: string };
+  request: { tickers: string[]; start?: string; end?: string; params?: Record<string, string> };
   units_estimated: number;
   results: ResultJson[];
   usage: UsageJson;
@@ -87,6 +88,7 @@ export async function runEndpoint(
   if (!ep.range && (opts.start || opts.end)) {
     throw new CliError("usage", `${ep.id} does not take --start or --end.`, { code: "FLAG_INVALID" });
   }
+  const params = checkParams(ep, opts);
   const view: ViewOptions = {};
   const limit = intFlag(opts.limit, "--limit", 1, 100_000);
   if (limit !== undefined) view.limit = limit;
@@ -101,9 +103,13 @@ export async function runEndpoint(
       code: "OVER_BUDGET",
     });
   }
-  const request: Envelope["request"] = { tickers, ...(range ? { start: range.start, end: range.end } : {}) };
+  const request: Envelope["request"] = {
+    tickers,
+    ...(range ? { start: range.start, end: range.end } : {}),
+    ...(Object.keys(params).length ? { params } : {}),
+  };
 
-  if (flags.dryRun) return dryRun(ctx, ep, tickers, range, estimated, request, flags);
+  if (flags.dryRun) return dryRun(ctx, ep, tickers, range, params, estimated, request, flags);
 
   let spinner: Spinner | undefined;
   const client = makeClient(ctx, flags, ({ waitMs, error }) => {
@@ -132,7 +138,7 @@ export async function runEndpoint(
       if (i >= tickers.length) return;
       const ticker = tickers[i]!;
       try {
-        const res = await client.get(requestPath(ep, ticker, range), abort.signal);
+        const res = await client.get(requestPath(ep, ticker, range, params), abort.signal);
         results[i] = { ticker, ok: true, data: res.data, meta: res.meta, usage: res.usage };
       } catch (err) {
         const e = toCliError(err);
@@ -215,13 +221,14 @@ function dryRun(
   ep: Endpoint,
   tickers: string[],
   range: DateRange | undefined,
+  params: Record<string, string>,
   estimated: number,
   request: Envelope["request"],
   flags: GlobalFlags,
 ): ExitCode {
   const { ui } = ctx;
   const base = settings(ctx, flags).apiUrl;
-  const requests = tickers.map((t) => ({ ticker: t, method: "GET", url: `${base}${requestPath(ep, t, range)}`, units: ep.units }));
+  const requests = tickers.map((t) => ({ ticker: t, method: "GET", url: `${base}${requestPath(ep, t, range, params)}`, units: ep.units }));
   if (ui.format === "table") {
     ui.out(`${ui.c.cyan("◇")} Dry run: nothing is sent and no units are used.`);
     for (const r of requests) ui.out(`  ${ui.c.dim("GET")} ${r.url} ${ui.c.dim(`· ${r.units} unit${r.units === 1 ? "" : "s"}`)}`);

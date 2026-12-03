@@ -15,6 +15,27 @@ export interface RangeRule {
   endExclusive?: boolean;
 }
 
+export interface ParamRule {
+  /** Query parameter and flag name, such as "horizon". */
+  name: string;
+  description: string;
+  /** Whole number from min to max. */
+  int?: { min: number; max: number };
+  /** One of these values. */
+  choices?: readonly string[];
+}
+
+export const RESEARCH_CATEGORIES = [
+  "product",
+  "customer",
+  "customer_group",
+  "supplier",
+  "competitor",
+  "distributor_partner",
+  "geography",
+  "dependency",
+] as const;
+
 export interface Endpoint {
   /** Command name, such as "quote". */
   id: string;
@@ -28,6 +49,8 @@ export interface Endpoint {
   /** "record": one object per ticker. "list": many rows per ticker. */
   shape: Shape;
   range?: RangeRule;
+  /** Optional query parameters, offered as --<name> flags. */
+  params?: ParamRule[];
   aliases?: string[];
   /** Where the command is listed in --help. */
   group: "Market data" | "Fundamentals" | "Forecasts and scores";
@@ -55,13 +78,15 @@ export const ENDPOINTS: readonly Endpoint[] = [
   { id: "financials", group: "Fundamentals", summary: "Reported financial statements", path: "/companies/{ticker}/financials/", units: 3, shape: "list", aliases: ["fin"] },
   { id: "valuation", group: "Fundamentals", summary: "Valuation", path: "/companies/{ticker}/valuation/", units: 3, shape: "record", aliases: ["val"] },
   { id: "valuation-v2", group: "Fundamentals", summary: "Valuation, model v2", path: "/companies/{ticker}/valuation-v2/", units: 6, shape: "record", aliases: ["val2"] },
-  { id: "research", group: "Fundamentals", summary: "Research summary", path: "/companies/{ticker}/research/", units: 4, shape: "record" },
+  { id: "research", group: "Fundamentals", summary: "Research summary", path: "/companies/{ticker}/research/", units: 4, shape: "record",
+    params: [{ name: "category", description: "Only one kind of research item", choices: RESEARCH_CATEGORIES }] },
   {
     id: "fundamental-forecast",
     group: "Forecasts and scores",
     summary: "Fundamentals forecast",
     path: "/companies/{ticker}/fundamental-forecast/",
     units: 5,
+    params: [{ name: "horizon", description: "Years ahead, 1 to 10 (API default: 5)", int: { min: 1, max: 10 } }],
     shape: "record",
     aliases: ["ff"],
   },
@@ -73,6 +98,7 @@ export const ENDPOINTS: readonly Endpoint[] = [
     units: 6,
     shape: "list",
     range: { required: true, defaultDays: [0, 30] },
+    params: [{ name: "horizon", description: "Days ahead, 1 to 365", int: { min: 1, max: 365 } }],
   },
   {
     id: "score",
@@ -169,7 +195,28 @@ export function resolveRange(rule: RangeRule, today: Date, start?: string, end?:
 }
 
 /** The request path and query for one ticker. */
-export function requestPath(endpoint: Endpoint, ticker: string, range?: DateRange): string {
+/** Checks optional parameter values typed on the command line. */
+export function checkParams(endpoint: Endpoint, values: Record<string, unknown>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const p of endpoint.params ?? []) {
+    const raw = values[p.name];
+    if (raw === undefined || raw === null || raw === "") continue;
+    const v = String(raw).trim();
+    if (p.int) {
+      const n = Number(v);
+      if (!Number.isInteger(n) || n < p.int.min || n > p.int.max) {
+        throw new CliError("usage", `--${p.name} must be a whole number from ${p.int.min} to ${p.int.max}.`, { code: "FLAG_INVALID" });
+      }
+    }
+    if (p.choices && !p.choices.includes(v.toLowerCase())) {
+      throw new CliError("usage", `--${p.name} must be one of: ${p.choices.join(", ")}.`, { code: "FLAG_INVALID" });
+    }
+    out[p.name] = p.choices ? v.toLowerCase() : v;
+  }
+  return out;
+}
+
+export function requestPath(endpoint: Endpoint, ticker: string, range?: DateRange, params: Record<string, string> = {}): string {
   const path = endpoint.path.replace("{ticker}", encodeURIComponent(ticker));
   const q = new URLSearchParams();
   if (endpoint.tickerInQuery) q.set("ticker", ticker);
@@ -177,6 +224,7 @@ export function requestPath(endpoint: Endpoint, ticker: string, range?: DateRang
     q.set("start", range.start);
     q.set("end", endpoint.range.endExclusive ? addDays(range.end, 1) : range.end);
   }
+  for (const [k, v] of Object.entries(params)) q.set(k, v);
   const query = q.toString();
   return query ? `${path}?${query}` : path;
 }

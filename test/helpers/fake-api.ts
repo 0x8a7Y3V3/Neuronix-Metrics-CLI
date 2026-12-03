@@ -39,7 +39,16 @@ function datasets(ticker: string, kind: string, q: URLSearchParams): unknown {
   const k = KNOWN[ticker]!;
   switch (kind) {
     case "quote":
-      return { ticker, price: k.price, change: 2.35, change_percent: 1.03, currency: "USD", market_cap: k.price * 15e9, volume: 48_211_900, observed_at: "2026-12-03T15:59:00Z" };
+      return {
+        ticker,
+        price: k.price,
+        currency: "USD",
+        observed_at: "2026-12-03T15:59:00Z",
+        retrieved_at: "2026-12-03T16:00:05Z",
+        exchange_timezone: "America/New_York",
+        trading_session: "regular",
+        source: "made-up feed",
+      };
     case "company":
       return { ticker, name: k.name, exchange: "EXAMPLE", sector: "Technology", industry: "Made-up devices", country: "US", currency: "USD", website: "https://www.example.com", employees: 150000 };
     case "history":
