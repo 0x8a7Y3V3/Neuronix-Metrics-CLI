@@ -228,8 +228,15 @@ export function errorFromResponse(
       ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
     });
   }
+  if (status === 404 && code === "HISTORY_UNAVAILABLE") {
+    return new CliError("not-found", detail ?? "No prices for these dates.", {
+      code,
+      status,
+      hint: "The dates may hold no trading days, such as a weekend or holiday. Try a wider --start and --end.",
+    });
+  }
   if (status === 404) {
-    return new CliError("not-found", detail ?? (code === "HISTORY_UNAVAILABLE" ? "No prices for these dates." : "Not found."), {
+    return new CliError("not-found", detail ?? (code === "TICKER_NOT_FOUND" ? "No company has this ticker." : "Not found."), {
       code: code ?? "NOT_FOUND",
       status,
     });

@@ -57,7 +57,7 @@ The key is never printed in full and never written anywhere else.
 
 ## Commands
 
-Units are charged per ticker, per request. Every data command takes one or more tickers (`AAPL MSFT` or `AAPL,MSFT`). Stocks only: ETFs and pension funds are not in the API.
+Units are charged per ticker, per request. Every data command takes one or more tickers (`AAPL MSFT` or `AAPL,MSFT`). Share classes use a dash (`BRK-B`, not `BRK.B`). Stocks only: ETFs and pension funds are not in the API. An unknown ticker fails with exit code 7 and is not charged.
 
 | Command | Units | What |
 | --- | ---: | --- |

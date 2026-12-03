@@ -344,7 +344,14 @@ function financialsView(ui: Ui, r: TickerResult, opts: ViewOptions): string[] {
   const rows = financialRows(r.data, period);
   const out = [heading(ui, r.ticker, `financials`, period)];
   if (rows.length === 0) {
-    return [...out, renderCard(ui, undefined, entriesOf(ui, flatten(r.data), true))];
+    const other = period === "annual" ? "quarterly" : "annual";
+    const hasOther = financialRows(r.data, other).length > 0;
+    return [
+      ...out,
+      "",
+      `  ${ui.c.yellow("!")} No ${period} statements for ${r.ticker}.`,
+      ...(hasOther ? [`  ${ui.c.dim(`Try --period ${other}.`)}`] : []),
+    ];
   }
   const statements = [...new Set(rows.map((x) => String(x.get("statement") ?? "")))];
   const periods = opts.limit ?? 4;

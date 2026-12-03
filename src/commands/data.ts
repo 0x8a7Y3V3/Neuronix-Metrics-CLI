@@ -164,7 +164,7 @@ export async function fetchPlan(
         const res = await client.get(requestPath(ep, ticker, range, params), abort.signal);
         results[i] = { ticker, ok: true, data: res.data, meta: res.meta, usage: res.usage };
       } catch (err) {
-        const e = toCliError(err);
+        const e = tickerHint(toCliError(err), ticker);
         results[i] = { ticker, ok: false, error: e };
         if (e.fatal && !fatal) {
           fatal = e;
@@ -260,7 +260,7 @@ function emit(ctx: Ctx, ep: Endpoint, results: TickerResult[], view: ViewOptions
     case "csv": {
       const rows = csvRows(ep, results, view);
       if (rows.length) ui.out(toCsv(rows));
-      for (const r of results.filter((x) => !x.ok)) ui.err(`${r.ticker}: ${r.error?.message ?? "failed"}`);
+      for (const r of results.filter((x) => !x.ok)) ui.err(`${r.ticker}: ${r.error?.message ?? "failed"}${r.error?.opts.hint ? ` ${r.error.opts.hint}` : ""}`);
       return;
     }
     default: {
@@ -287,6 +287,21 @@ function dryRun(ctx: Ctx, plan: Plan, flags: GlobalFlags): ExitCode {
     writeJson(ctx, { ok: true, schema_version: 1, command: plan.ep.id, dry_run: true, request: plan.request, units_estimated: plan.estimated, requests });
   }
   return EXIT.OK;
+}
+
+/**
+ * Adds a ticker-specific hint to a not-found answer. Share classes are written
+ * with a dash (BRK-B); the API does not accept the dot form (BRK.B).
+ */
+export function tickerHint(e: CliError, ticker: string): CliError {
+  const tickerMissing = e.kind === "not-found" && (e.code === "TICKER_NOT_FOUND" || e.code === "NOT_FOUND");
+  if (!tickerMissing || e.opts.hint) return e;
+  const hint = ticker.includes(".")
+    ? `Share classes use a dash: try ${ticker.replace(/\./g, "-")}.`
+    : e.code === "TICKER_NOT_FOUND"
+      ? "Check the ticker symbol. No units were charged."
+      : undefined;
+  return hint ? new CliError(e.kind, e.message, { ...e.opts, hint }) : e;
 }
 
 export function printErrorHuman(ctx: Ctx, err: CliError): void {

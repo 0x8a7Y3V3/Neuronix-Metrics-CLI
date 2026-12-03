@@ -134,7 +134,7 @@ export function parseTickers(input: string[]): string[] {
   if (bad.length > 0) {
     throw new CliError("usage", `Not a valid ticker: ${bad.slice(0, 5).join(", ")}`, {
       code: "TICKER_INVALID",
-      hint: "Tickers are letters, digits and . - ^ = only, such as AAPL or BRK.B.",
+      hint: "Tickers are letters, digits and . - ^ = only, such as AAPL or BRK-B.",
     });
   }
   const unique = [...new Set(parts)];

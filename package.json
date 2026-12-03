@@ -1,6 +1,6 @@
 {
   "name": "neuronix",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Neuronix Metrics stock data in your terminal and for AI agents: a CLI with tables and charts, JSON output, and an MCP server.",
   "keywords": [
     "neuronix",

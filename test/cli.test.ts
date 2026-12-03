@@ -211,6 +211,47 @@ describe("views of nested answers", () => {
   });
 });
 
+describe("answers the API gives for missing data", () => {
+  const human = (argv: string[]) => run(argv, { tty: true, env: { NO_COLOR: "1" } });
+
+  it("suggests the dash form when a dot-form ticker is not found", async () => {
+    const r = await run(["quote", "BRK.B"]);
+    expect(r.code).toBe(EXIT.NOT_FOUND);
+    const j = JSON.parse(r.out);
+    expect(j.results[0].error).toMatchObject({ code: "TICKER_NOT_FOUND", exit_code: EXIT.NOT_FOUND });
+    expect(j.results[0].error.hint).toContain("BRK-B");
+    const h = await human(["quote", "BRK.B"]);
+    expect(h.out + h.err).toContain("try BRK-B");
+    expect((await run(["quote", "BRK.B", "-o", "csv"])).err).toContain("try BRK-B");
+  });
+
+  it("says no units were charged for an unknown ticker, and still reads the older answer", async () => {
+    const r = JSON.parse((await run(["quote", "NOPE"])).out);
+    expect(r.results[0].error).toMatchObject({ code: "TICKER_NOT_FOUND" });
+    expect(r.results[0].error.hint).toContain("No units were charged");
+    const old = JSON.parse((await run(["quote", "ZZZZ"])).out);
+    expect(old.results[0].error).toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("explains a history range with no trading days", async () => {
+    const r = await run(["history", "AAPL", "--start", "2026-11-28", "--end", "2026-11-29"]);
+    expect(r.code).toBe(EXIT.NOT_FOUND);
+    const j = JSON.parse(r.out);
+    expect(j.results[0].error.code).toBe("HISTORY_UNAVAILABLE");
+    expect(j.results[0].error.hint).toContain("trading days");
+  });
+
+  it("says when there are no annual statements, and points to quarterly", async () => {
+    const r = await human(["financials", "NEWCO"]);
+    expect(r.code).toBe(EXIT.OK);
+    expect(r.out).toContain("No annual statements for NEWCO.");
+    expect(r.out).toContain("Try --period quarterly.");
+    const q = await human(["financials", "NEWCO", "--period", "quarterly"]);
+    expect(q.out).toContain("2026-09-30");
+    expect(JSON.parse((await run(["financials", "NEWCO"])).out).usage.units_charged).toBe(0);
+  });
+});
+
 describe("human mode (stdout is a terminal)", () => {
   it("draws a table and a usage line", async () => {
     const r = await run(["quote", "AAPL"], { tty: true, env: { NO_COLOR: "1" } });
