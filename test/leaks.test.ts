@@ -57,7 +57,7 @@ describe("leak check without git", () => {
     cpSync(".gitignore", join(dir, ".gitignore"));
     writeFileSync(join(dir, "ok.txt"), "nothing to see");
     writeFileSync(join(dir, "debug.log"), personalEmail);
-    const run = () => execFileSync("node", ["scripts/check-leaks.mjs"], { cwd: dir, encoding: "utf8", env: { ...process.env, GIT_CEILING_DIRECTORIES: tmpdir() } });
+    const run = () => execFileSync("node", ["scripts/check-leaks.mjs"], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, GIT_CEILING_DIRECTORIES: tmpdir() } });
     expect(run()).toContain("Leak check passed.");
     writeFileSync(join(dir, "notes.md"), personalEmail);
     expect(run).toThrow();
